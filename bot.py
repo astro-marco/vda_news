@@ -1,4 +1,4 @@
-import feedparser, requests, json, os, time
+import feedparser, requests, json, os, socket, time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import ansa
@@ -16,6 +16,8 @@ FEEDS = [
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 ROMA = ZoneInfo("Europe/Rome")
+# feedparser non ha un timeout suo: senza questo, un sito che non risponde blocca tutta la run
+socket.setdefaulttimeout(20)
 
 def quando(e):
     t = e.get("published_parsed") or e.get("updated_parsed")
@@ -27,7 +29,11 @@ def quando(e):
 state = json.load(open("seen.json")) if os.path.exists("seen.json") else {"seen": [], "seeded": []}
 
 for url in FEEDS:
-    d = feedparser.parse(url, agent=UA)
+    try:
+        d = feedparser.parse(url, agent=UA)
+    except Exception as err:  # sito lento o connessione caduta: si riprova alla prossima run
+        print(f"feed saltato | {err!r} | {url}")
+        continue
     entries = d.entries
     
     if url == ansa.FEED:
