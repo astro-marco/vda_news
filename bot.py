@@ -1,5 +1,6 @@
 import feedparser, requests, json, os, socket, time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 import ansa
 
@@ -26,7 +27,18 @@ def quando(e):
     dt = datetime(*t[:6], tzinfo=timezone.utc).astimezone(ROMA)
     return dt.strftime("%d/%m/%Y %H:%M")
 
+def chiave(link):
+    """Le testate a volte ripubblicano un articolo cambiando categoria o data nel link:
+    l'ultima parte resta uguale, quindi si confrontano solo sito e ultima parte."""
+    p = urlsplit(link)
+    slug = p.path.rstrip("/").split("/")[-1]
+    # senza un titolo riconoscibile (o col segnaposto di Valledaostaglocal) si usa il link intero
+    if slug.count("-") < 2 or slug.startswith("titolo-giornalistico"):
+        return link
+    return p.netloc.removeprefix("www.") + "/" + slug
+
 state = json.load(open("seen.json")) if os.path.exists("seen.json") else {"seen": [], "seeded": []}
+visti = {chiave(l) for l in state["seen"]}
 
 for url in FEEDS:
     try:
@@ -50,6 +62,10 @@ for url in FEEDS:
         
         if not link or link in state["seen"]:
             continue
+        if chiave(link) in visti:
+            print("doppione saltato:", link)
+            state["seen"].append(link)
+            continue
             
         if not first:
             when = quando(e)
@@ -69,6 +85,7 @@ for url in FEEDS:
                 continue
             time.sleep(3)
         state["seen"].append(link)
+        visti.add(chiave(link))
         if url == ansa.FEED:
             ansa.registra(state, e)
     if first:
